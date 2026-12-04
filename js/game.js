@@ -687,9 +687,11 @@ loadMenu().then(() => {
   booting = false;
   invalidateScene();
   const rest = Promise.all([loadScenes(), loadItemImages(), loadChars()]);
-  // Poki SDK is injected lazily and only inside the Poki platform, so a slow
-  // or blocked CDN can never stall the game for ordinary players
-  const pokiReady = /poki/i.test(location.hostname)
+  // Poki SDK: async injection on any hosted https build (Poki playtest previews
+  // run on poki.dev-family domains, not poki.com). Never blocks boot: 4s cap,
+  // and local http testing skips it entirely.
+  const hosted = location.protocol === "https:" && !/^(localhost|127\.)/.test(location.hostname);
+  const pokiReady = hosted
     ? new Promise(res => {
         const s = document.createElement("script");
         s.src = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
