@@ -6,19 +6,30 @@
 const SCENE_IMAGES = [];
 let scenesReady = false;
 
+// staged loading: menu first (fast boot), levels stream in behind the menu
+let assetsDone = 0, assetsTotal = 69; // 20 scenes + 41 items + 8 chars
+function loadMenu() {
+  const menu = new Image();
+  const p = new Promise(res => { menu.onload = res; menu.onerror = res; });
+  menu.src = "img/menu.webp";
+  SCENE_IMAGES.menu = menu;
+  return p;
+}
 function loadScenes() {
   const jobs = [];
   for (let i = 1; i <= 20; i++) {
     const im = new Image();
-    jobs.push(new Promise(res => { im.onload = res; im.onerror = res; }));
-    im.src = "img/level" + i + ".jpg";
     SCENE_IMAGES.push(im);
+    jobs.push(imgJob(im, "img/level" + i + ".webp"));
   }
-  const menu = new Image();
-  jobs.push(new Promise(res => { menu.onload = res; menu.onerror = res; }));
-  menu.src = "img/menu.jpg";
-  SCENE_IMAGES.menu = menu;
   return Promise.all(jobs).then(() => { scenesReady = true; });
+}
+function imgJob(im, src) {
+  return new Promise(res => {
+    im.onload = () => { assetsDone++; res(); };
+    im.onerror = () => { assetsDone++; res(); };
+    im.src = src;
+  });
 }
 
 // soft elliptical ground shadow so items sit into the painting
@@ -58,9 +69,8 @@ function loadChars() {
   const jobs = [];
   for (const n of CHAR_NAMES) {
     const im = new Image();
-    jobs.push(new Promise(res => { im.onload = res; im.onerror = res; }));
-    im.src = "img/chars/" + n + ".png";
     CHAR_IMGS[n] = im;
+    jobs.push(imgJob(im, "img/chars/" + n + ".webp"));
   }
   return Promise.all(jobs);
 }

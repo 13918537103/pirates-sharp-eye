@@ -601,9 +601,8 @@ function loadItemImages() {
   for (const key of Object.keys(ITEMS)) {
     if (key === "laptopStand") continue; // unused prop, no painted art
     const im = new Image();
-    jobs.push(new Promise(res => { im.onload = res; im.onerror = res; }));
-    im.src = "img/items/" + key + ".png";
     ITEM_IMGS[key] = im;
+    jobs.push(imgJob(im, "img/items/" + key + ".webp"));
   }
   return Promise.all(jobs);
 }

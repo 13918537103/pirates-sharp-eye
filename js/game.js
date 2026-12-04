@@ -86,6 +86,8 @@ function say(text, face, hold) {
 function toast(msg) { toastMsg = msg; toastUntil = performance.now() + 2000; }
 
 function startLevel(idx, skipIntro) {
+  const bg = SCENE_IMAGES[idx];
+  if (!bg || !bg.complete || !bg.naturalWidth) { toast("Still hoisting the sails... one moment!"); return; }
   levelIdx = idx;
   found = []; lives = 3; hintsUsed = 0; hintIdx = null;
   bubbleFull = ""; bubbleText = ""; bubbleChars = 0; toastUntil = 0;
@@ -476,6 +478,12 @@ function drawMenu(t) {
   txt(g, "⭐ " + tot + " / " + (LEVELS.length * 3), 640, 520, 22, "#ffd93d");
   const junk = LEVELS.reduce((a, L) => a + L.spots.length, 0);
   txt(g, "20 scenes • " + junk + " anachronisms • one sharp captain", 640, 560, 17, "rgba(255,233,196,0.8)");
+  if (assetsDone < assetsTotal) {
+    const p = assetsDone / assetsTotal;
+    rect(g, 440, 592, 400, 10, "rgba(10,25,40,0.7)", "#c9a227", 1, 5);
+    rect(g, 442, 594, 396 * p, 6, "#ffd93d", null, 0, 3);
+    txt(g, "Loading the fleet... " + Math.round(p * 100) + "%", 640, 622, 14, "rgba(255,233,196,0.75)");
+  }
 }
 function drawLevels(t) {
   drawMenuBg(t);
@@ -487,7 +495,8 @@ function drawLevels(t) {
   for (let i = 0; i < LEVELS.length; i++) {
     const cx = x0 + (i % cols) * (cw + gap);
     const cy = y0 + Math.floor(i / cols) * (ch + gap);
-    const locked = i > save.unlocked;
+    const bgIm = SCENE_IMAGES[i];
+    const locked = i > save.unlocked || !bgIm || !bgIm.complete || !bgIm.naturalWidth;
     const fill = locked ? "rgba(40,50,65,0.9)" : "rgba(20,40,60,0.95)";
     rect(g, cx, cy, cw, ch, fill, locked ? "#4a5568" : "#c9a227", 3, 12);
     txt(g, String(i + 1), cx + 26, cy + 28, 26, locked ? "#6a7688" : "#ffd93d", "center");
@@ -673,10 +682,23 @@ function frame(t) {
 // ---------- boot ----------
 // bake painterly item sprites, load painted scenes; loading screen until ready
 buildItemSprites();
-Promise.all([loadScenes(), loadItemImages(), loadChars()]).then(() => {
+// fast boot: only the menu art gates the title screen; everything else streams
+loadMenu().then(() => {
   booting = false;
   invalidateScene();
-  return Poki.init();
+  const rest = Promise.all([loadScenes(), loadItemImages(), loadChars()]);
+  // Poki SDK is injected lazily and only inside the Poki platform, so a slow
+  // or blocked CDN can never stall the game for ordinary players
+  const pokiReady = /poki/i.test(location.hostname)
+    ? new Promise(res => {
+        const s = document.createElement("script");
+        s.src = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
+        s.onload = res; s.onerror = res;
+        document.head.appendChild(s);
+        setTimeout(res, 4000);
+      }).then(() => Poki.init())
+    : Promise.resolve();
+  return Promise.all([rest, pokiReady]);
 }).then(() => {
   Poki.loadingFinished();
 });
