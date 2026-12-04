@@ -699,8 +699,8 @@ Promise.all([loadMenu(), loadLevel(0)]).then(() => {
   booting = false;
   invalidateScene();
   Poki.loadingFinished();
-  loadItemImages();
-  loadChars();
+  // let level 1 finish downloading before shared art joins the queue
+  setTimeout(() => { loadItemImages(); loadChars(); }, 1500);
 });
 // first interaction unlocks audio
 window.addEventListener("pointerdown", function once() {
