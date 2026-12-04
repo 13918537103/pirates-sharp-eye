@@ -87,7 +87,12 @@ function toast(msg) { toastMsg = msg; toastUntil = performance.now() + 2000; }
 
 function startLevel(idx, skipIntro) {
   const bg = SCENE_IMAGES[idx];
-  if (!bg || !bg.complete || !bg.naturalWidth) { toast("Still hoisting the sails... one moment!"); return; }
+  if (!bg || !bg.complete || !bg.naturalWidth) {
+    // level not streamed yet: load it and auto-enter when ready
+    loadLevel(idx).then(() => { if (state === ST.MENU || state === ST.LEVELS) startLevel(idx, skipIntro); });
+    return;
+  }
+  if (idx + 1 < LEVELS.length) loadLevel(idx + 1); // prefetch next voyage
   levelIdx = idx;
   found = []; lives = 3; hintsUsed = 0; hintIdx = null;
   bubbleFull = ""; bubbleText = ""; bubbleChars = 0; toastUntil = 0;
@@ -478,12 +483,6 @@ function drawMenu(t) {
   txt(g, "⭐ " + tot + " / " + (LEVELS.length * 3), 640, 520, 22, "#ffd93d");
   const junk = LEVELS.reduce((a, L) => a + L.spots.length, 0);
   txt(g, "20 scenes • " + junk + " anachronisms • one sharp captain", 640, 560, 17, "rgba(255,233,196,0.8)");
-  if (assetsDone < assetsTotal) {
-    const p = assetsDone / assetsTotal;
-    rect(g, 440, 592, 400, 10, "rgba(10,25,40,0.7)", "#c9a227", 1, 5);
-    rect(g, 442, 594, 396 * p, 6, "#ffd93d", null, 0, 3);
-    txt(g, "Loading the fleet... " + Math.round(p * 100) + "%", 640, 622, 14, "rgba(255,233,196,0.75)");
-  }
 }
 function drawLevels(t) {
   drawMenuBg(t);
@@ -496,17 +495,22 @@ function drawLevels(t) {
     const cx = x0 + (i % cols) * (cw + gap);
     const cy = y0 + Math.floor(i / cols) * (ch + gap);
     const bgIm = SCENE_IMAGES[i];
-    const locked = i > save.unlocked || !bgIm || !bgIm.complete || !bgIm.naturalWidth;
+    const ready = bgIm && bgIm.complete && bgIm.naturalWidth;
+    const locked = i > save.unlocked;
+    const loading = !locked && !ready;
+    if (loading) loadLevel(i); // stream cards the player can see
     const fill = locked ? "rgba(40,50,65,0.9)" : "rgba(20,40,60,0.95)";
     rect(g, cx, cy, cw, ch, fill, locked ? "#4a5568" : "#c9a227", 3, 12);
     txt(g, String(i + 1), cx + 26, cy + 28, 26, locked ? "#6a7688" : "#ffd93d", "center");
     // mini scene thumbnail
-    if (!locked) {
+    if (!locked && ready) {
       g.save();
       g.beginPath(); g.roundRect(cx + 50, cy + 10, cw - 62, 62, 6); g.clip();
       const sc = renderScene(i);
       g.drawImage(sc, 0, 0, W, H, cx + 50, cy + 10, cw - 62, 62);
       g.restore();
+    } else if (loading) {
+      txt(g, "…", cx + cw / 2 + 20, cy + 42, 30, "#c9a227");
     } else {
       txt(g, "🔒", cx + cw / 2 + 20, cy + 42, 34, "#6a7688");
     }
@@ -682,27 +686,21 @@ function frame(t) {
 // ---------- boot ----------
 // bake painterly item sprites, load painted scenes; loading screen until ready
 buildItemSprites();
-// fast boot: only the menu art gates the title screen; everything else streams
-loadMenu().then(() => {
+// Speed-first boot: menu art + level 1 gate the title screen; shared item /
+// character art streams right behind it. Next levels prefetch during play.
+// Poki SDK deliberately NOT loaded in this pre-review build. When Poki review
+// requires it, re-add here (after assets, async, never blocking):
+//   const s = document.createElement("script");
+//   s.src = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
+//   s.onload = () => Poki.init().then(() => Poki.loadingFinished());
+//   document.head.appendChild(s);
+// js/poki.js no-ops safely while the SDK is absent.
+Promise.all([loadMenu(), loadLevel(0)]).then(() => {
   booting = false;
   invalidateScene();
-  const rest = Promise.all([loadScenes(), loadItemImages(), loadChars()]);
-  // Poki SDK: async injection on any hosted https build (Poki playtest previews
-  // run on poki.dev-family domains, not poki.com). Never blocks boot: 4s cap,
-  // and local http testing skips it entirely.
-  const hosted = location.protocol === "https:" && !/^(localhost|127\.)/.test(location.hostname);
-  const pokiReady = hosted
-    ? new Promise(res => {
-        const s = document.createElement("script");
-        s.src = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
-        s.onload = res; s.onerror = res;
-        document.head.appendChild(s);
-        setTimeout(res, 4000);
-      }).then(() => Poki.init())
-    : Promise.resolve();
-  return Promise.all([rest, pokiReady]);
-}).then(() => {
   Poki.loadingFinished();
+  loadItemImages();
+  loadChars();
 });
 // first interaction unlocks audio
 window.addEventListener("pointerdown", function once() {

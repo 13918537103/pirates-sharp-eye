@@ -4,10 +4,22 @@
 "use strict";
 
 const SCENE_IMAGES = [];
-let scenesReady = false;
 
-// staged loading: menu first (fast boot), levels stream in behind the menu
-let assetsDone = 0, assetsTotal = 69; // 20 scenes + 41 items + 8 chars
+// per-level streaming: boot gates on menu art only; level 1 loads with the
+// menu, each next level is prefetched while the current one is being played.
+for (let i = 0; i < 20; i++) SCENE_IMAGES.push(null);
+const levelJobs = [];
+function loadLevel(i) {
+  if (levelJobs[i]) return levelJobs[i];
+  const im = new Image();
+  SCENE_IMAGES[i] = im;
+  levelJobs[i] = new Promise(res => {
+    im.onload = () => { if (typeof invalidateScene === "function") invalidateScene(); res(); };
+    im.onerror = () => res();
+    im.src = "img/level" + (i + 1) + ".webp";
+  });
+  return levelJobs[i];
+}
 function loadMenu() {
   const menu = new Image();
   const p = new Promise(res => { menu.onload = res; menu.onerror = res; });
@@ -15,21 +27,8 @@ function loadMenu() {
   SCENE_IMAGES.menu = menu;
   return p;
 }
-function loadScenes() {
-  const jobs = [];
-  for (let i = 1; i <= 20; i++) {
-    const im = new Image();
-    SCENE_IMAGES.push(im);
-    jobs.push(imgJob(im, "img/level" + i + ".webp"));
-  }
-  return Promise.all(jobs).then(() => { scenesReady = true; });
-}
 function imgJob(im, src) {
-  return new Promise(res => {
-    im.onload = () => { assetsDone++; res(); };
-    im.onerror = () => { assetsDone++; res(); };
-    im.src = src;
-  });
+  return new Promise(res => { im.onload = res; im.onerror = res; im.src = src; });
 }
 
 // soft elliptical ground shadow so items sit into the painting
